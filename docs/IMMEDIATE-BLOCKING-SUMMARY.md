@@ -2,7 +2,7 @@
 
 **Implementation Date:** January 11, 2026  
 **Version:** 1.0  
-**Status:** ✅ Complete and Tested
+**Status:** Historical implementation summary; not a current release or validation report.
 
 ## Quick Facts
 
@@ -10,27 +10,11 @@
 
 Added **immediate pre-logging blocking** for excessive URL-encoded nesting attacks. First malicious request is now blocked before it reaches the backend.
 
-### Performance Impact
+### Performance and validation
 
-**Benchmarks (actual measured):**
-- Legitimate requests (90%): **~25ns overhead** (fast path exit)
-- Legitimate with returnUrl: **~30ns overhead** 
-- Malicious requests: **~288ns** (detection + block)
-
-**All scenarios: ZERO memory allocations**
-
-### Test Results
-
-```bash
-$ go test -v ./internal/defender
-PASS: 22/22 tests
-Time: 2.841s
-
-$ go test -bench=. ./internal/defender
-Legitimate-FastPath:       48,393,080 ops/sec (25.36 ns/op)
-Legitimate-WithReturnUrl:  35,161,287 ops/sec (29.70 ns/op)  
-Malicious-ExcessiveNesting: 3,720,633 ops/sec (288.4 ns/op)
-```
+This document does not provide reproducible benchmark methodology or current
+test results. See [docs/performance.md](performance.md) for measurement
+guidance and run the repository's current tests before relying on behavior.
 
 ## Before vs After
 
@@ -61,7 +45,7 @@ Request: /cuenta/crear?returnUrl=...returnUrl%25253D/...
     ↓
 Extract IP/URI
     ↓
-hasExcessiveNestingFast() → TRUE (25-288ns)
+hasExcessiveNestingFast() → TRUE
     ↓
 Block immediately (HTTP 403/404)
     ↓
@@ -107,7 +91,7 @@ DONE - never reaches backend
 
 ```go
 func (d *Defender) hasExcessiveNestingFast(uri string) bool {
-    // Fast path: Early exit if no returnUrl at all (~25ns)
+    // Fast path: Exit early when neither returnUrl spelling is present.
     if !strings.Contains(uri, "returnUrl") && 
        !strings.Contains(uri, "returnurl") {
         return false
@@ -176,14 +160,14 @@ curl -H "X-Real-IP: 10.0.0.1" \
      -H "X-Original-URI: /cuenta/crear?returnUrl=/cuenta/crear?returnUrl%3D/cuenta/ingresar?returnUrl%253D/cuenta/crear?returnUrl%25253D/productos" \
      http://localhost:8080/check
 
-# Expected: HTTP 403/404 on FIRST request
+# Expected: HTTP 403 on FIRST request
 
 # Verify subsequent requests are cached
 curl -H "X-Real-IP: 10.0.0.1" \
      -H "X-Original-URI: /any/path" \
      http://localhost:8080/check
 
-# Expected: HTTP 403/404 (from cache, ~200ns)
+# Expected: HTTP 403 (from cache)
 ```
 
 ### 3. Check Metrics
@@ -201,7 +185,7 @@ curl http://localhost:8080/stats | jq
 
 - `ops_defender_blocked_requests_total{reason="excessive_nesting"}` - Count of immediate blocks
 - `ops_defender_excessive_nesting_blocks` - Total excessive nesting blocks
-- `/check` endpoint p99 latency - Should remain < 10μs
+- Measure `/check` latency under representative workload; see [docs/performance.md](performance.md)
 - Backend HTTP 500 errors - Should drop to zero for nesting attacks
 
 ### Log Messages
@@ -246,8 +230,8 @@ See [ROLLBACK.md](../ROLLBACK.md) for complete procedure.
 
 - First malicious request blocked immediately
 - No backend processing of attack
-- IP cached in Tier 1 (~200ns subsequent blocks)
-- DDoS amplification prevented
+- IP cached for subsequent block checks
+- This specific nested input is rejected before the proxy forwards it to the backend; this is not general DDoS mitigation
 
 ## Related Documentation
 

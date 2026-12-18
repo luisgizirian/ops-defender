@@ -257,7 +257,7 @@ This three-tier system allows complete customization without modifying core code
 
 Ops Defender uses layered caching to minimize latency and Redis calls:
 
-1. **Tier 1 - Blocked Cache (in-memory):** `blockedCache map[string]time.Time` - Fastest path, ~100ns lookup for blocked IPs
+1. **Tier 1 - Blocked Cache (in-memory):** `blockedCache map[string]time.Time` - In-memory lookup for blocked IPs
 2. **Tier 2 - Active Tracking (in-memory):** `ipTrackers map[string]*IPTracker` - Tracks IPs currently being analyzed
 3. **Tier 3 - Redis Storage (persistent):** Fallback for unknown IPs, provides distributed state across instances
 
@@ -296,11 +296,11 @@ go d.analysisWorker()
 1. **Immediate Blocking (Pre-Logging):** Excessive URL-encoded nesting attacks
    - Checked BEFORE request logging
    - First malicious request is blocked (prevents backend crashes)
-   - Uses optimized string matching (~150-1150ns)
+   - Uses optimized string matching
 2. **Deferred Analysis (Post-Logging):** All other attack patterns
    - Logged first, analyzed asynchronously
    - First ~5 requests allowed through for analysis
-   - Zero performance impact on legitimate traffic
+   - No latency guarantee; measure request-path behavior in the target environment
 
 Never add blocking I/O or heavy computation to `CheckRequest()` except for immediate pre-logging checks which must be highly optimized.
 
@@ -378,7 +378,7 @@ if expiresAt, blocked := d.blockedCache[ip]; blocked {
 - **Expiry is the only removal**: IPs are removed from `blockedCache` only when:
   - Time-based expiry check finds `time.Now().After(expiresAt)` (line 112)
   - Background cleanup worker runs every 5 minutes (line 348-351)
-- **Repeated requests don't trigger Redis**: Once cached, all subsequent blocked IP checks are pure memory lookups (~100ns)
+- **Repeated requests don't trigger Redis**: Once cached, blocked IP checks can use the in-memory cache
 
 **Why This Design is Optimal:**
 1. **Performance**: Blocked IPs (often attackers retrying) get the fastest possible rejection
@@ -409,7 +409,7 @@ This design ensures blocked IPs experience minimal latency on rejection while ma
 
 ### Memory Safety & Preemptive Bulk LRU Eviction
 
-Protection against memory exhaustion attacks (see [DDOS-DEFENSE.md](DDOS-DEFENSE.md)):
+Protection against memory exhaustion attacks (see [DDOS-DEFENSE.md](../DDOS-DEFENSE.md)):
 
 - `MAX_TRACKED_IPS` environment variable (default: 10,000) caps memory usage
 - **Preemptive bulk eviction** at 93% capacity (optimized threshold)
@@ -419,11 +419,7 @@ Protection against memory exhaustion attacks (see [DDOS-DEFENSE.md](DDOS-DEFENSE
 - Automatic cleanup of inactive IPs after 1 hour
 
 **Why 93% Threshold?**
-After analyzing eviction speed (~50ms for 1000 IPs) and concurrent request patterns:
-- **Only 7% memory overhead** - more efficient than previous 10%
-- **700 IP buffer** (for 10k limit) - sufficient for typical concurrent bursts (100-300 new IPs)
-- **Safe margin** - bulk eviction completes well before hitting hard limit
-- **Best balance** - maximizes memory usage without risking limit overflow
+The 93% threshold and default 10% batch are implementation settings, not measured guarantees about memory use, burst capacity, or eviction latency.
 
 **How It Works:**
 ```go
@@ -454,10 +450,8 @@ if d.hasExcessiveNestingFast(uri) {
 }
 ```
 
-**Performance:**
-- **Fast path (90% of traffic):** ~150ns (early exit if no returnUrl)
-- **Malicious request:** ~1,150ns (full pattern check + block)
-- **Cached block (subsequent):** ~200ns (Tier 1 cache hit)
+**Performance:** No reproducible request-latency measurement is published.
+See `docs/performance.md` before making performance claims.
 
 **Pattern Detection:**
 - Detects 4+ levels of URL-encoded nesting: `returnUrl%25253D`
@@ -468,7 +462,7 @@ if d.hasExcessiveNestingFast(uri) {
 1. Prevents backend crashes (HTTP 500 errors)
 2. No "free" malicious requests for IP rotation attacks
 3. Attack pattern is unambiguous - no false positives
-4. Performance impact minimal (~150ns for legitimate traffic)
+4. The request-path cost must be measured in the target environment
 
 ## Development Environment
 
@@ -548,6 +542,8 @@ defender_test.go     - Unit tests for pattern detection
 .devcontainer/       - VS Code dev container configuration
 .vscode/             - VS Code debugging and settings (launch.json, settings.json)
 examples/            - Monitoring configurations, dashboards, integration guides
+examples/demo/       - Loopback-only Docker Compose proxy demonstration
+docs/                - Architecture, configuration, integration, threat model, roadmap, and performance guides
 internal/extensions/ - Extension system interfaces and utilities
 ```
 
@@ -589,6 +585,8 @@ defender_test.go     - Unit tests for pattern detection
 .devcontainer/       - VS Code dev container configuration
 .vscode/             - VS Code debugging and settings (launch.json, settings.json)
 examples/            - Monitoring configurations, dashboards, integration guides
+examples/demo/       - Loopback-only Docker Compose proxy demonstration
+docs/                - Architecture, configuration, integration, threat model, roadmap, and performance guides
 ```
 
 ### File-Specific Conventions
@@ -749,7 +747,7 @@ curl -H "X-Real-IP: 10.0.0.1" \
 | `PORT` | `8080` | HTTP server port | |
 | `ANALYSIS_THRESHOLD` | `5` | Requests before analysis | Lower = faster blocking, higher false positives |
 | `BLOCK_DURATION` | `60` | Block duration (minutes) | 1440 = 24 hours |
-| `MAX_TRACKED_IPS` | `10000` | Memory limit protection | ~5MB at 10k IPs, triggers preemptive eviction at 93% (9300 IPs) |
+| `MAX_TRACKED_IPS` | `10000` | Active tracker count limit; not a byte-level memory cap | Triggers preemptive eviction at 93% (9300 IPs) |
 | `EVICTION_BATCH_PERCENT` | `0.10` | Bulk eviction percentage | Evicts 10% of IPs when threshold reached |
 | `SIMULATION_MODE` | `false` | Testing mode | When `true`, logs blocks but allows all requests (200) instead of blocking (403) |
 | `REDIS_URL` | - | Redis connection | `redis://host:6379/0` format |
@@ -780,7 +778,7 @@ This HTTP-based design makes Ops Defender **proxy-agnostic** and compatible with
 
 ### Nginx Integration Example
 
-Configuration pattern (see [nginx.conf.example](nginx.conf.example)):
+Configuration pattern (see [nginx.conf.example](../nginx.conf.example)):
 
 ```nginx
 # Every request calls Ops Defender first
@@ -861,11 +859,9 @@ curl -H "X-Real-IP: 192.168.1.1" \
 
 ## Performance Expectations
 
-- **Blocked IP (cached):** ~100 nanoseconds (Tier 1 hit)
-- **Active IP (tracking):** ~200 nanoseconds (Tier 2 hit)
-- **Unknown IP (first request):** ~1-2 milliseconds (Redis call)
-- **Analysis threshold:** First 5 requests always < 1ms response time
-- **Memory usage:** ~500 bytes per tracked IP, ~40 bytes per blocked IP
+Do not assume a latency or memory budget from the asynchronous design or cache
+layout. Use reproducible benchmarks for the exact revision and deployment;
+see `docs/performance.md`.
 
 ## Testing Philosophy
 
@@ -1051,7 +1047,7 @@ If `HasNesting=false` but URI clearly has nesting, check:
 
 ## Related Documentation
 
-- [README.md](README.md) - Complete feature documentation
-- [DDOS-DEFENSE.md](DDOS-DEFENSE.md) - DDoS protection analysis, memory safety
-- [nginx.conf.example](nginx.conf.example) - Integration guide with proper error_page placement
-- [IMMEDIATE-BLOCKING.md](IMMEDIATE-BLOCKING.md) - Troubleshooting section for HTTP status and Nginx issues
+- [README.md](../README.md) - Complete feature documentation
+- [DDOS-DEFENSE.md](../DDOS-DEFENSE.md) - DDoS protection analysis, memory safety
+- [nginx.conf.example](../nginx.conf.example) - Integration guide with proper error_page placement
+- [IMMEDIATE-BLOCKING.md](../IMMEDIATE-BLOCKING.md) - Troubleshooting section for HTTP status and Nginx issues

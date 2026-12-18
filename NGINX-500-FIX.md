@@ -278,7 +278,7 @@ Client (blocked IP) → Nginx → Ops Defender /check
 
 **After fix:**
 - Zero backend load from blocked requests
-- Nginx handles rejection at edge (minimal latency: ~200ns)
+- Nginx handles the rejected request at the proxy, so the backend does not receive it
 - Backend only processes legitimate traffic
 
 ## Related Documentation

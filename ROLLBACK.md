@@ -716,8 +716,8 @@ Before attempting deployment again:
 
 - [ ] Fix the root cause in code
 - [ ] Test thoroughly in staging
-- [ ] Run `./test-attacks.sh` to validate
-- [ ] Run `./load-test.sh` for performance
+- [ ] Run `./scripts/test-attacks.sh` to validate
+- [ ] Run `./scripts/load-test.sh` for performance
 - [ ] Document changes in changelog
 - [ ] Plan deployment window
 - [ ] Ensure rollback procedure is tested
@@ -836,8 +836,8 @@ services:
 ```bash
 # Staging checklist
 - [ ] Deploy to staging
-- [ ] Run ./test-attacks.sh
-- [ ] Run ./load-test.sh
+- [ ] Run ./scripts/test-attacks.sh
+- [ ] Run ./scripts/load-test.sh
 - [ ] Monitor for 24 hours
 - [ ] Check memory usage
 - [ ] Verify Redis integration
@@ -1025,8 +1025,8 @@ sudo systemctl reload nginx
 
 - [DEPLOYMENT.md](DEPLOYMENT.md) - Deployment procedures
 - [README.md](README.md) - Feature documentation
-- [test-attacks.sh](test-attacks.sh) - Validation testing
-- [load-test.sh](load-test.sh) - Performance testing
+- [test-attacks.sh](scripts/test-attacks.sh) - Validation testing
+- [load-test.sh](scripts/load-test.sh) - Performance testing
 
 ---
 
