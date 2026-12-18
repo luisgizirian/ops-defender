@@ -1034,8 +1034,8 @@ Before going live:
 - [ROLLBACK.md](ROLLBACK.md) - **Fast rollback procedures for production**
 - [DDOS-DEFENSE.md](DDOS-DEFENSE.md) - DDoS protection analysis
 - [nginx.conf.example](nginx.conf.example) - Full Nginx example
-- [test-attacks.sh](test-attacks.sh) - Attack detection test suite
-- [load-test.sh](load-test.sh) - Performance testing
+- [test-attacks.sh](scripts/test-attacks.sh) - Attack detection test suite
+- [load-test.sh](scripts/load-test.sh) - Performance testing
 
 ---
 

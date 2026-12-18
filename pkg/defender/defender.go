@@ -95,10 +95,8 @@ func NewDefender(opts DefenderOptions) *Defender {
 	}
 
 	// Validate eviction threshold percentage
-	// Default is 0.93 (93%) which provides optimal balance:
-	// - Only 7% memory overhead (better than previous 10%)
-	// - Sufficient buffer (700 IPs for 10k limit) for concurrent request bursts
-	// - Eviction completes (~50ms) well before hitting hard limit
+	// Default is 0.93 (93%); this threshold is a configuration choice, not a
+	// byte-level memory or eviction-latency guarantee.
 	if opts.EvictionThresholdPct <= 0.5 || opts.EvictionThresholdPct >= 1.0 {
 		log.Printf("Invalid eviction threshold percentage %.2f, using optimal default 0.93 (93%%)", opts.EvictionThresholdPct)
 		opts.EvictionThresholdPct = 0.93
@@ -332,7 +330,7 @@ func (d *Defender) CheckRequest(w http.ResponseWriter, r *http.Request) {
 	d.mu.Unlock()
 
 	// OPTIMIZATION: Check blockedCache FIRST before any expensive pattern matching
-	// This catches repeat requests from already-blocked IPs (~100ns vs ~1150ns for hasExcessiveNestingFast)
+	// This catches repeat requests from already-blocked IPs before pattern checks.
 	d.mu.RLock()
 	if expiresAt, blocked := d.blockedCache[ip]; blocked && time.Now().Before(expiresAt) {
 		d.mu.RUnlock()
@@ -840,7 +838,7 @@ func (d *Defender) hasExcessiveNesting(uri string) bool {
 
 // hasExcessiveNestingFast performs optimized string-based check for excessive nesting
 // Used in immediate pre-logging check for maximum performance
-// Fast path: Early exit if no returnUrl at all (~150ns for 90% of traffic)
+// Fast path: Early exit if no returnUrl at all.
 func (d *Defender) hasExcessiveNestingFast(uri string) bool {
 	// Fast path: Early exit if no returnUrl/returnurl at all
 	if !strings.Contains(uri, "returnUrl") && !strings.Contains(uri, "returnurl") {

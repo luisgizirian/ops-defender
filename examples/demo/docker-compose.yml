@@ -1,0 +1,29 @@
+services:
+  ops-defender:
+    build:
+      context: ../..
+    environment:
+      PORT: "8080"
+      SIMULATION_MODE: ${SIMULATION_MODE:-false}
+      ANALYSIS_THRESHOLD: "5"
+      BLOCK_DURATION: "60"
+    ports:
+      - "127.0.0.1:18080:8080"
+    restart: unless-stopped
+
+  demo-app:
+    image: nginx:alpine
+    volumes:
+      - ./demo-app.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:18081:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - ops-defender
+      - demo-app
+    restart: unless-stopped

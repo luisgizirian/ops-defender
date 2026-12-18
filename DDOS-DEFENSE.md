@@ -1,25 +1,27 @@
-# Ops Defender: DDoS Attack Defense Analysis
+# Ops Defender: DDoS considerations and limits
 
-> **⚠️ IMPORTANT DISCLAIMER:**  
-> This project aims mainly to weed out unwanted down the line processing by leveraging known patterns. It's absolutely not trying to become nor coded consciously to become a security expert and we shouldn't rely on it to act as such.
+> **Experimental project:** Ops Defender is not a DDoS mitigation service.
+> It does not absorb network or bandwidth floods, and no performance,
+> capacity, or DDoS-effectiveness benchmark is currently published.
 
 ## Executive Summary
 
-**Does Ops Defender protect against DDoS attacks?**
+Ops Defender can detect selected request patterns and repeated activity from an
+IP, then return a blocking decision for a trusted proxy to enforce. This is
+not evidence that it can maintain availability during a denial-of-service
+event. Use upstream network/DDoS mitigation and capacity controls; do not rely
+on Ops Defender as the primary or sole mitigation.
 
-**Answer: Partially - Yes for application-layer (L7) DDoS attacks, No for volumetric/network-layer DDoS attacks.**
-
-Ops Defender provides **limited but effective protection** against certain types of DDoS attacks, specifically:
-- ✅ **Application-layer (Layer 7) DDoS attacks** - HTTP flood attacks from malicious sources
-- ✅ **Slow and low-rate DDoS attacks** - Sustained attack patterns from identifiable IPs
-- ❌ **Volumetric DDoS attacks** - Large-scale bandwidth exhaustion attacks
-- ❌ **Network-layer (Layer 3/4) DDoS attacks** - SYN floods, UDP floods, etc.
+The service analyzes HTTP request metadata. It cannot absorb volumetric or
+network-layer attacks, and distributed traffic may evade per-IP decisions.
+Effectiveness and resource use under attack have not been independently
+measured.
 
 ---
 
 ## How Ops Defender Defends Against DDoS Attacks
 
-### 1. **Rate-Based Blocking (Primary DDoS Defense)**
+### 1. **Rapid-request detection (not a general rate limiter)**
 
 Ops Defender includes rate-limiting logic that automatically blocks IPs exhibiting suspicious request patterns:
 
@@ -41,45 +43,35 @@ if !suspicious && len(tracker.RequestLogs) >= d.analysisThreshold {
 }
 ```
 
-**Protection Level:**
-- **Detects and blocks** IPs making rapid requests (≥5 requests in <10 seconds)
-- **Automatic blocking** for configured duration (default: 1 hour, configurable up to 24+ hours)
-- **Memory-efficient** tracking with three-tier caching system
-- **Zero performance impact** - analysis happens asynchronously
+The default analysis threshold is five requests. Repeated requests within the
+implementation's time window can be classified as suspicious and may result in
+an IP block. This is a per-IP heuristic, not a configurable global rate
+limiter or a guarantee against HTTP floods. The default block duration is 60
+minutes; see [configuration](docs/configuration.md).
 
-**Effectiveness:**
-- ✅ **Good** against single-source HTTP floods
-- ✅ **Good** against small botnets with identifiable patterns
-- ⚠️ **Limited** against distributed attacks from thousands of unique IPs
-- ❌ **Ineffective** against sophisticated DDoS with low request rates per IP
+No DDoS effectiveness or throughput claim is made. Distributed attacks,
+spoofed or untrusted proxy metadata, and high request volume can exceed the
+service's capacity or bypass per-IP heuristics.
 
 ---
 
 ### 2. **Deferred Analysis Pattern**
 
-Ops Defender's architecture is specifically designed to **not slow down legitimate traffic** during an attack:
+Deferred analysis moves selected pattern evaluation off the request path, but
+every protected request still passes through the proxy and `/check`. This does
+not guarantee zero latency impact or that legitimate traffic is unaffected.
 
 **How It Works:**
-1. First ~5 requests from any IP are **allowed through immediately** (for analysis)
+1. Requests for deferred rules may be allowed while observations accumulate
 2. Requests are **logged asynchronously** to memory
 3. Background worker **analyzes patterns offline**
-4. If malicious pattern detected, IP is **blocked in-memory cache** (~100 nanoseconds lookup)
-5. Subsequent requests from blocked IPs return **404 instantly** without any processing
+4. If configured analysis classifies the activity as suspicious, the IP can be
+   blocked
+5. Subsequent requests from a blocked IP receive HTTP `403` in enforcement
+   mode; simulation mode allows requests
 
-**Anti-DDoS Benefits:**
-- ✅ **Non-blocking architecture** - legitimate traffic not impacted during analysis
-- ✅ **Fast cache lookups** - blocked IPs rejected in ~100 nanoseconds
-- ✅ **Concurrent-safe** - handles high concurrent request volumes
-- ✅ **Memory efficient** - ~40 bytes per blocked IP, ~500 bytes per active IP
-
-**Example Load Profile:**
-```
-1000 blocked IPs + 5000 active IPs:
-- Blocked cache: ~40 KB
-- Active tracking: ~2.5 MB
-- Total memory: ~2.5 MB
-- Redis calls/sec: <1% of total requests
-```
+This behavior describes implementation flow, not a measured latency, memory,
+throughput, or DDoS result. See the [performance measurement guide](docs/performance.md).
 
 ---
 
@@ -491,49 +483,21 @@ location / {
 
 ## Performance Under DDoS Conditions
 
-### Request Processing Latency
-
-| Scenario | Cache Status | Latency | Impact on DDoS |
-|----------|--------------|---------|----------------|
-| Blocked IP (cached) | Tier 1 hit | ~100 nanoseconds | ✅ Instant rejection |
-| Active IP (tracking) | Tier 2 hit | ~200 nanoseconds | ✅ Minimal overhead |
-| Unknown IP (first time) | Tier 3 | ~1-2 milliseconds | ⚠️ Small Redis overhead |
-| Subsequent blocked requests | Tier 1 hit | ~100 nanoseconds | ✅ No database load |
-
-### Stress Test Results
-
-Using the included `load-test.sh`:
-
-```bash
-# Simulate 60-second attack at 50 req/s (3000 total requests)
-DURATION=60 RPS=50 ATTACK_RATIO=0.3 ./load-test.sh
-```
-
-**Observations:**
-- ✅ **Low memory footprint**: ~3-5 MB for 1000 active IPs
-- ✅ **Fast blocking**: Malicious IPs blocked after 5 requests (<10 seconds)
-- ✅ **No legitimate traffic impact**: <1ms added latency for clean requests
-- ⚠️ **Limited scalability**: Effectiveness decreases with massive IP diversity
+No reproducible end-to-end latency, throughput, memory, or stress-test results
+are available. The previously listed cache timings, memory estimates, and
+traffic-impact claims have been removed rather than presented as benchmarks.
+See the [performance measurement guide](docs/performance.md) for a reproducible
+measurement checklist.
 
 ---
 
 ## Recommendations
 
-### For Small to Medium Applications
+### For any application
 
-**Ops Defender is SUFFICIENT for:**
-- Small business websites
-- Internal applications
-- Development/staging environments
-- Applications with predictable traffic patterns
-- Budget-conscious deployments
-
-**Configuration:**
-```bash
-ANALYSIS_THRESHOLD=5
-BLOCK_DURATION=1440  # 24 hours
-REDIS_URL=redis://localhost:6379/0
-```
+Do not treat Ops Defender as sufficient DDoS protection at any scale.
+Evaluate it as an additional request-analysis layer in a staging environment.
+Use upstream mitigation and application-level capacity controls.
 
 ### For High-Traffic or Mission-Critical Applications
 
@@ -561,18 +525,18 @@ Application Servers
 
 ### For Enterprise Applications
 
-**Ops Defender is NOT SUFFICIENT as primary DDoS defense. Use:**
+Ops Defender is not a primary DDoS defense. Use:
 - Dedicated DDoS mitigation services
 - Multi-region deployments
 - Anycast networking
 - Advanced bot management
 - Real-time threat intelligence
 
-**Ops Defender's Role:**
-- **Secondary defense layer** for application-specific attacks
-- **Zero-day exploit protection** with pattern matching
-- **Attack forensics** via detailed reporting
-- **Cost-effective monitoring** alongside commercial solutions
+**Potential role after independent evaluation:**
+- Additional request-pattern analysis behind a trusted proxy.
+- An operational signal through reports and monitoring endpoints.
+- A complement to, not a replacement for, upstream mitigation and application
+  security controls.
 
 ---
 
@@ -607,39 +571,41 @@ Application Servers
 
 ## Memory Exhaustion Attacks: Analysis and Mitigation
 
-### The Risk: Can Memory Logging Be Exploited?
+### The Risk: Can Tracking Consume Memory?
 
-**Yes**, in theory, logging requests to memory creates a potential attack vector where an adversary attempts to exhaust server memory by sending requests from many unique IP addresses. However, Ops Defender includes multiple layers of protection against this.
+Tracking requests uses memory. `MAX_TRACKED_IPS` limits the active tracker
+count, but it is not a byte-level cap on total process memory. Blocked-IP
+state, request history, runtime overhead, and workload affect actual use.
+There is no reproducible per-IP memory estimate; measure the service under a
+representative load.
 
 ### Attack Scenario
 
-**Without Protection:**
+**Without an effective count limit:**
 ```
 Attacker controls botnet with 100,000 unique IPs
 Each IP sends 1 request
-System allocates ~500 bytes per IP for tracking
-Memory consumption: 100,000 × 500 bytes = 50 MB
-
-With 1 million IPs → 500 MB memory exhaustion
+Each unique IP may add tracker state
+Actual memory depends on runtime and retained request history
 ```
 
 **The Attack Vector:**
 1. Attacker floods system with requests from many unique IPs
 2. Each new IP requires memory allocation for tracking
-3. Memory grows unbounded until system crashes (OOM)
-4. Service becomes unavailable
+3. Resource use can grow under high IP diversity
+4. The impact depends on configuration and available resources
 
 ### Ops Defender's Protection Mechanisms
 
-#### 1. **Hard Memory Limits (`MAX_TRACKED_IPS`)**
+#### 1. **Tracked-IP count limit (`MAX_TRACKED_IPS`)**
 
 **Default:** 10,000 tracked IPs simultaneously  
-**Memory Cap:** ~5 MB for default configuration
+This is a count limit, not a byte limit or a total-process memory cap.
 
 ```bash
-# Configure based on available memory
-MAX_TRACKED_IPS=10000 ./ops-defender  # Default (5 MB)
-MAX_TRACKED_IPS=50000 ./ops-defender  # Large (25 MB)
+# Example count settings; validate resource use for your workload
+MAX_TRACKED_IPS=10000 ./ops-defender
+MAX_TRACKED_IPS=50000 ./ops-defender
 ```
 
 **How It Works:**
@@ -656,12 +622,10 @@ Ops Defender uses **preemptive eviction** at 93% capacity to avoid hitting hard 
 - **Preemptive**: Eviction starts at 93% of `MAX_TRACKED_IPS` (optimized threshold)
 - **Hard Limit**: Fallback at 100% if preemptive didn't complete
 
-**Why 93% Threshold?**
-After analyzing eviction speed (~50ms for 1000 IPs) and concurrent request patterns, 93% provides the optimal balance:
-- **Only 7% memory overhead** - more efficient than previous 10%
-- **700 IP buffer** (for 10k limit) - sufficient for typical concurrent bursts (100-300 new IPs)
-- **Safe margin** - bulk eviction completes well before hitting hard limit
-- **Best of both worlds** - maximizes memory usage without risking limit overflow
+**Configured threshold:**
+The current implementation starts eviction at 93% of the tracked-IP limit and
+uses a default 10% batch. These are implementation settings, not measured
+guarantees about memory use, burst capacity, or eviction latency.
 
 **Process:**
 1. At 93% capacity, system identifies the oldest 10% of IPs by last request timestamp
@@ -685,11 +649,10 @@ if currentCount >= evictionThreshold && !evictionInProgress {
 }
 ```
 
-**Why Preemptive Bulk Eviction is Better:**
-- **Proactive**: Prevents hitting hard limit (maintains 7% headroom, optimized from 10%)
+**Current eviction behavior:**
+- **Proactive**: Starts before the configured tracker count is reached
 - **Efficiency**: Evicts 10% at once instead of one IP at a time
 - **Race-safe**: Flag prevents concurrent evictions from multiple requests
-- **Reduces overhead**: Fewer eviction cycles under sustained high IP diversity
 - **Non-blocking**: Async eviction doesn't block request processing
 - **Configurable**: Set via `EVICTION_BATCH_PERCENT` environment variable
 
@@ -712,18 +675,19 @@ Request N: Sees 8015 IPs → Below threshold → No eviction needed
 ```
 
 **Effect:**
-- Memory usage stays well below limit (typically 80-90% capacity)
-- Old/inactive IPs make room for new ones in batches
-- Attack IPs get evicted if they don't sustain requests
-- Reduced CPU overhead compared to single-IP eviction
-- No duplicate evictions under concurrent load
+- Active tracker entries are removed in batches as the configured count
+  threshold is reached.
+- This does not guarantee a bound on total process memory or prevent all
+  resource-exhaustion scenarios.
+- Validate eviction behavior under representative concurrent traffic.
 
 #### 3. **Request Log Size Limits**
 
 Each tracked IP has limited request history:
 - **Maximum:** 100 requests logged per IP
 - **Automatic truncation:** Older requests dropped
-- **Memory per IP:** ~500 bytes average
+- **Memory footprint:** Depends on runtime and workload; no per-IP estimate is
+  published.
 
 ```go
 // Cleanup old request logs (keep only last 100)
@@ -775,28 +739,26 @@ curl http://localhost:8080/stats | jq '.memory_usage'
 **Attack:** 100,000 unique IPs, each sending 1 request
 
 **Without Protection:**
-- Memory: 100,000 IPs × 500 bytes = 50 MB
-- Result: Potential OOM on small instances
+- High IP diversity increases tracker allocations.
+- Actual memory impact has not been measured.
 
 **With Protection (`MAX_TRACKED_IPS=10000`):**
-- Memory: Capped at 10,000 IPs × 500 bytes = 5 MB
-- Oldest 90,000 IPs evicted via LRU
-- Result: System remains stable, memory bounded
+- The configured limit bounds the active tracker count, not total process
+  memory. The service may drop or evict tracking state at capacity.
+- This does not guarantee availability under attack.
 
 #### Scenario 2: Sustained Distributed Attack
 
 **Attack:** 50,000 IPs, continuous requests for 1 hour
 
 **Without Protection:**
-- Memory: 50,000 IPs × 500 bytes = 25 MB constantly
 - All IPs tracked indefinitely
-- Result: Memory pressure persists
+- Resource use depends on tracker state and runtime.
 
 **With Protection (`MAX_TRACKED_IPS=10000`, `EVICTION_BATCH_PERCENT=0.10`):**
-- Memory: Capped at 5 MB
 - When limit reached, evicts 1,000 IPs at once (10% bulk eviction)
-- Most aggressive attackers stay in tracking (will be blocked)
-- Result: System blocks aggressive IPs, evicts inactive ones in batches
+- Eviction does not guarantee which source IPs remain tracked or will be
+  blocked.
 
 #### Scenario 3: Low-Rate Distributed Attack
 
@@ -804,69 +766,24 @@ curl http://localhost:8080/stats | jq '.memory_usage'
 
 **Without Protection:**
 - Peak memory: 1M IPs tracked simultaneously
-- Result: Severe memory exhaustion
+- Actual resource impact depends on workload and runtime.
 
 **With Protection:**
 - Inactive IPs cleaned up after 1 hour
 - Bulk eviction removes 10% when limit reached
 - Peak tracked: ~10,000 IPs (limit)
-- Result: Memory stable, old IPs evicted automatically in batches
+- This tracker-count behavior is not a total-memory or availability guarantee.
 
-### Production Configuration Guide
+### Example tracker-count settings (not sizing guidance)
 
-#### Small Deployments (<1000 concurrent users)
-
-```bash
-MAX_TRACKED_IPS=5000
-EVICTION_BATCH_PERCENT=0.10  # Evict 500 IPs at once
-ANALYSIS_THRESHOLD=5
-BLOCK_DURATION=1440  # 24 hours
-
-# Memory: ~2.5 MB
-# Handles: 5,000 unique IPs before eviction
-# Evicts: 500 IPs per batch when limit reached
-```
-
-#### Medium Deployments (1000-10,000 users)
+The following values show how to configure tracker counts. They are not
+recommendations for user counts, memory sizing, or production capacity.
 
 ```bash
-MAX_TRACKED_IPS=10000  # Default
-EVICTION_BATCH_PERCENT=0.10  # Evict 1,000 IPs at once (default)
+MAX_TRACKED_IPS=10000
+EVICTION_BATCH_PERCENT=0.10
 ANALYSIS_THRESHOLD=5
 BLOCK_DURATION=1440
-
-# Memory: ~5 MB
-# Handles: 10,000 unique IPs before eviction
-# Evicts: 1,000 IPs per batch when limit reached
-```
-
-#### Large Deployments (10,000+ users)
-
-```bash
-MAX_TRACKED_IPS=50000
-EVICTION_BATCH_PERCENT=0.10  # Evict 5,000 IPs at once
-ANALYSIS_THRESHOLD=3   # More aggressive
-BLOCK_DURATION=1440
-REDIS_URL=redis://redis:6379/0  # Required for distributed blocking
-
-# Memory: ~25 MB
-# Handles: 50,000 unique IPs before eviction
-# Evicts: 5,000 IPs per batch when limit reached
-```
-
-#### Enterprise Deployments (100,000+ users)
-
-```bash
-MAX_TRACKED_IPS=100000
-EVICTION_BATCH_PERCENT=0.10  # Evict 10,000 IPs at once
-ANALYSIS_THRESHOLD=3
-BLOCK_DURATION=1440
-REDIS_URL=redis://redis:6379/0
-
-# Memory: ~50 MB per instance
-# Handles: 100,000 unique IPs before eviction
-# Evicts: 10,000 IPs per batch when limit reached
-# Deploy multiple instances with shared Redis
 ```
 
 ### Tuning Eviction Batch Percentage

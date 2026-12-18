@@ -1,5 +1,9 @@
 # Ops Defender - Monitoring Implementation Summary
 
+> Historical implementation note: this document records monitoring work from
+> an earlier project stage. It is not a current release assessment or
+> production-readiness claim. See [README.md](README.md) for current status.
+
 ## Overview
 
 Successfully implemented comprehensive monitoring and visualization capabilities for Ops Defender, providing integration with industry-standard tools (Prometheus, Grafana, Azure Application Insights) and real-time streaming capabilities.
@@ -247,21 +251,12 @@ PASS
 ok      github.com/ops/defender        2.350s
 ```
 
-### Performance Impact
+### Performance note
 
-**Baseline (before changes):**
-- Blocked IP check: ~100ns
-- Active IP check: ~200ns
-- Unknown IP: ~1-2ms
-
-**After implementation:**
-- Blocked IP check: ~100ns (no change)
-- Active IP check: ~200ns (no change)
-- Unknown IP: ~1-2ms (no change)
-- Prometheus scrape: ~2ms (new)
-- SSE broadcast: async, non-blocking
-
-**Conclusion:** Zero performance impact on core request processing.
+This implementation summary contains no reproducible end-to-end benchmark.
+Asynchronous analysis is an implementation detail, not evidence of zero
+latency impact. See [docs/performance.md](docs/performance.md) for measurement
+guidance.
 
 ## Documentation Coverage
 
@@ -314,11 +309,7 @@ ok      github.com/ops/defender        2.350s
 
 ## Conclusion
 
-✅ **Fully Implemented** - All requirements from the issue met
-✅ **Production Ready** - Tested, documented, no breaking changes
-✅ **Standards Compliant** - Prometheus, OpenMetrics, SSE standards
-✅ **Flexible** - Multiple integration options for different scenarios
-✅ **Well Documented** - 800+ lines of documentation across 5 files
-✅ **Zero Performance Impact** - Async design, no latency added
-
-**The Ops Defender now has enterprise-grade monitoring capabilities compatible with industry-standard tools while maintaining its core performance characteristics.**
+The monitoring capabilities described here are implementation notes, not a
+production-readiness assessment or a performance guarantee. Check the current
+README, documentation, tests, and threat model for the project's status and
+limitations.
