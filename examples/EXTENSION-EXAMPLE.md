@@ -491,7 +491,7 @@ Organizations often want to keep their custom logic (IP allowlists, business rul
 10. **Docker Deployment** (optional):
     ```dockerfile
     # In ops-defender-extensions repo
-    FROM golang:1.25-alpine AS builder
+    FROM golang:1.27-alpine AS builder
     WORKDIR /build
     
     # Copy dependencies

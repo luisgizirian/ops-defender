@@ -2,14 +2,14 @@
 
 This directory contains the configuration for the VS Code Development Container for Ops Defender.
 
-**Base image:** `mcr.microsoft.com/devcontainers/go:1.25-bookworm` (Go 1.25 on Debian Bookworm)
+**Base image:** `mcr.microsoft.com/devcontainers/go:1.27-bookworm` (Go 1.27 on Debian Bookworm)
 
 ## What's Included
 
 The devcontainer provides a complete, isolated development environment with:
 
 ### Tools & Languages
-- **Go 1.25**: Full Go toolchain with modules support
+- **Go 1.27**: Full Go toolchain with modules support
 - **Delve (dlv)**: Go debugger for breakpoint debugging
 - **gopls v0.21.0**: Go language server for IntelliSense (requires Go 1.25; pinned per [proxy.golang.org listing](https://proxy.golang.org/golang.org/x/tools/gopls/@v/list))
 - **golangci-lint**: Comprehensive Go linter
@@ -380,10 +380,10 @@ Edit `.devcontainer/devcontainer.json`:
 
 ### Change Go Version
 
-Edit `.devcontainer/Dockerfile` and replace the tag. The current default is `mcr.microsoft.com/devcontainers/go:1.25-bookworm`:
+Edit `.devcontainer/Dockerfile` and replace the tag. The current default is `mcr.microsoft.com/devcontainers/go:1.27-bookworm`:
 
 ```dockerfile
-FROM mcr.microsoft.com/devcontainers/go:1.25-bookworm
+FROM mcr.microsoft.com/devcontainers/go:1.27-bookworm
 ```
 
 ### Add System Packages

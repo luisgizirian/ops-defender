@@ -1,5 +1,5 @@
 # Use official Go image as base
-FROM mcr.microsoft.com/devcontainers/go:1.25-bookworm
+FROM mcr.microsoft.com/devcontainers/go:1.27-bookworm
 
 # Set the working directory
 WORKDIR /workspace

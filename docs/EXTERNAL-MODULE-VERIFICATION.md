@@ -3,6 +3,8 @@
 **Date:** January 20, 2026  
 **Status:** ✅ Verified  
 
+This is a historical verification record. Current external modules importing Ops Defender require Go 1.27 or later.
+
 ## Purpose
 
 This document verifies that external Go modules can successfully import and use the public `pkg/extensions` and `pkg/config` packages from Ops Defender.

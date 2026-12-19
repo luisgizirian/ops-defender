@@ -15,7 +15,7 @@ unvalidated behavior as production-ready.
 
 ## Development requirements
 
-- Go 1.25 or later.
+- Go 1.27 or later.
 - Docker and Docker Compose v2 are optional; they are used by the local demo.
 
 Run the core checks from the repository root:
