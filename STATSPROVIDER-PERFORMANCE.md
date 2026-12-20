@@ -60,7 +60,7 @@ async scheduling — are unrelated to this feature and existed before this PR.)
 
 ## Performance Measurements
 
-All benchmarks run on: `AMD EPYC 7763 64-Core Processor`, `linux/amd64`, Go 1.25.
+All benchmarks run on: `AMD EPYC 7763 64-Core Processor`, `linux/amd64`, Go 1.27.5.
 
 ### `collectExtensionStats()` — internal helper
 

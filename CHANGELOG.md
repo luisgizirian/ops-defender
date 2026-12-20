@@ -13,7 +13,7 @@ not yet published a versioned release.
 
 ### Changed
 
-- Raised the minimum Go version to 1.27 and updated the build and development
+- Raised the minimum Go version to 1.27.5 and updated the build and development
   container images.
 - Replaced unsupported latency and zero-slowdown claims with reproducible
   measurement guidance.

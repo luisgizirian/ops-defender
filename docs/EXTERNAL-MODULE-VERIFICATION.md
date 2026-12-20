@@ -3,7 +3,7 @@
 **Date:** January 20, 2026  
 **Status:** ✅ Verified  
 
-This is a historical verification record. Current external modules importing Ops Defender require Go 1.27 or later.
+This is a historical verification record. Current external modules importing Ops Defender require Go 1.27.5 or later.
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Created an external test module at `/tmp/test-external-extension/` with:
 ```go
 module example.com/test-extension
 
-go 1.25
+go 1.27
 
 require github.com/ops/defender v0.0.0
 

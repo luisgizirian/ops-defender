@@ -91,7 +91,7 @@ docker compose -f examples/demo/docker-compose.yml down
 This local demo is for evaluation only; it is not a production deployment
 template. Details and troubleshooting are in the [demo guide](examples/demo/README.md).
 
-To build and run the service without Docker, use Go 1.27 or later:
+To build and run the service without Docker, use Go 1.27.5 or later:
 
 ```bash
 go mod download

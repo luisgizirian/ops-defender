@@ -112,7 +112,7 @@ code .
 # 4. Wait for the container to build (first time only, ~2-3 minutes)
 
 # 5. The container includes:
-#    ✓ Go 1.27 with all tools (gopls, dlv, golangci-lint)
+#    ✓ Go 1.27.5 with all tools (gopls, dlv, golangci-lint)
 #    ✓ Azure CLI (az)
 #    ✓ Docker-in-Docker for testing
 #    ✓ Redis service pre-configured
@@ -164,7 +164,7 @@ curl http://localhost:8080/report
 ### Manual Build (Without Docker)
 
 ```bash
-# Prerequisites: Go 1.27+
+# Prerequisites: Go 1.27.5+
 go version
 
 # Download dependencies

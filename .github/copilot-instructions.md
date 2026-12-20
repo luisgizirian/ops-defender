@@ -473,7 +473,7 @@ Ops Defender includes a complete VS Code Dev Container configuration for isolate
 **Location:** `.devcontainer/` directory
 
 **Includes:**
-- Go 1.27 with full toolchain (gopls, delve, golangci-lint)
+- Go 1.27.5 with full toolchain (gopls, delve, golangci-lint)
 - Azure CLI for cloud deployments
 - Docker-in-Docker for container debugging
 - Redis service pre-configured
